@@ -38,9 +38,11 @@ async function telecharger(p,nom){const r=await fetch("/api"+p,{headers:{Authori
  const a=document.createElement("a");a.href=URL.createObjectURL(await r.blob());a.download=nom;a.click()}
 function logout(){localStorage.removeItem("ach_token");token=null;me=null;sessionStorage.clear();vueLogin()}
 const hdr=()=>`<header><img src="/logo.png" alt="ACH" style="height:38px;width:38px;object-fit:contain;border-radius:6px;background:#fff;padding:2px"><h1>ACH <span>ProGestions</span> &amp; Outils</h1><div class="who">${esc(me.nom)}${me.role==="admin"?" · Administratrice":""}</div><button onclick="logout()">Déconnexion</button></header>`;
+function toggleMdp(id,btn){const i=$("#"+id);if(!i)return;const show=i.type==="password";i.type=show?"text":"password";btn.textContent=show?"🙈":"👁️"}
+function modalMdpOublie(){$("#modal-box").innerHTML=`<div style="position:fixed;inset:0;background:rgba(0,0,0,0.5);display:flex;align-items:center;justify-content:center;z-index:9999"><div style="background:#fff;padding:24px;border-radius:12px;width:360px;max-width:90vw;box-shadow:0 10px 30px rgba(0,0,0,0.25)"><h3 style="margin-top:0;color:var(--v)">🔑 Mot de passe oublié</h3><p style="font-size:13px;line-height:1.5"><b>Employé(e) :</b> Demandez à la direction (administratrice) de réinitialiser votre mot de passe depuis l'onglet <b>Employés → mot de passe</b>.</p><p style="font-size:13px;line-height:1.5"><b>Direction / Admin :</b> Vérifiez votre saisie avec l'icône 👁️. En cas de blocage persistant, consultez la fiche d'accès technique ou contactez le support.</p><div style="display:flex;justify-content:flex-end;margin-top:14px"><button class="btn" onclick="$('#modal-box').innerHTML=''">Compris</button></div></div></div>`}
 function vueLogin(msg=""){$("#app").innerHTML=`<div class="login"><img src="/logo.png" alt="ACH" style="width:96px;height:96px;object-fit:contain;border-radius:12px;background:#fff;padding:4px;box-shadow:0 3px 10px rgba(107,45,139,.18);margin-bottom:12px"><h1 style="color:var(--v);margin-bottom:2px">ACH <span style="color:var(--o)">ProGestions</span> &amp; Outils</h1><p class="muted">Pointage et timesheet</p>
-<div class="card"><label>Identifiant</label><input id="u" autofocus><label>Mot de passe</label><input id="p" type="password" onkeydown="if(event.key==='Enter')connecter()">
-<div class="err" id="e">${esc(msg)}</div><button class="btn" style="width:100%;margin-top:6px" onclick="connecter()">Se connecter</button></div></div>`}
+<div class="card"><label>Identifiant</label><input id="u" autofocus><label>Mot de passe</label><div style="position:relative"><input id="p" type="password" style="padding-right:38px" onkeydown="if(event.key==='Enter')connecter()"><button type="button" onclick="toggleMdp('p',this)" title="Afficher / masquer" style="position:absolute;right:4px;top:50%;transform:translateY(-50%);background:transparent;padding:4px 6px;font-size:15px">👁️</button></div>
+<div class="err" id="e">${esc(msg)}</div><button class="btn" style="width:100%;margin-top:6px" onclick="connecter()">Se connecter</button><div style="text-align:center;margin-top:10px"><a class="x" onclick="modalMdpOublie()" style="font-size:12px">Mot de passe oublié ?</a></div></div></div>`}
 let heartbeatTimer = null, notifPauseTimer = null;
 function lancerRappelsPause() {
   if (notifPauseTimer) clearInterval(notifPauseTimer);
@@ -176,7 +178,8 @@ async function vTs(){
   <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
     <button class="btn o" onclick="commencer()">Je commence</button>
     ${ar.arrivee && !ar.depart ? `<button class="btn" style="background:${ar.pause?.en_pause?'#1e7b3a':'#e07b00'};color:#fff;font-weight:700" onclick="basculerPause()">${ar.pause?.en_pause?'▶️ Reprendre le travail':'☕ Partir en pause'}</button>` : ''}
-    <button class="btn" style="background:#b00020;color:#fff" onclick="partir()">Fin de journée / Je pars</button>
+    ${ar.arrivee && ar.depart ? `<button class="btn" style="background:#1e7b3a;color:#fff;font-weight:700" onclick="reprendreJournee()">🔄 Reprendre ma journée</button>` : ''}
+    ${!ar.depart ? `<button class="btn" style="background:#b00020;color:#fff" onclick="partir()">Fin de journée / Je pars</button>` : ''}
   </div>
   <span class="muted" style="font-size:12px;flex:1">Arrivée, pauses et départ enregistrés en direct. Les pauses sont automatiquement déduites de votre temps de présence.</span>
 </div>`:"")
@@ -222,6 +225,7 @@ async function basculerPause(){
   }
 }
 async function partir(){if(!confirm("Confirmez-vous l'enregistrement de votre fin de journée ?"))return;try{await api("/depart",{method:"POST",body:{pc:window.ach?.pc||"navigateur"}});vTs()}catch(e){alert(e.message)}}
+async function reprendreJournee(){if(!confirm("Voulez-vous rouvrir votre journée pour continuer à travailler ou prendre une pause ?"))return;try{await api("/reprendre-journee",{method:"POST"});vTs()}catch(e){alert(e.message)}}
 async function ajouter(){try{await api("/saisies",{method:"POST",body:{user_id:S.uid,date:$("#fd").value,activite:$("#fa").value,client:$("#fc").value,tache:$("#ft").value,description:$("#fx").value,heures:$("#fh").value||0}});
  const d=$("#fd").value;if(d)S.mois=+d.slice(5,7),S.annee=+d.slice(0,4);vTs()}catch(e){alert(e.message)}}
 

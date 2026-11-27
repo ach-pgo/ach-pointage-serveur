@@ -405,6 +405,16 @@ app.post("/api/depart", auth, (req, res) => {
   res.json({ ok: true, depart: hhmm(n.heure) });
 });
 
+// Rouvrir la journée si « Fin de journée » a été cliqué par erreur
+app.post("/api/reprendre-journee", auth, (req, res) => {
+  const n = maintenantLocal(), ts = Date.now();
+  db.prepare("DELETE FROM connexions WHERE user_id=? AND date=? AND type='depart'").run(req.user.id, n.date);
+  db.prepare("UPDATE activites_pc SET arret_detecte=0, heure_arret=NULL, derniere_action='Reprise de journée', heure_dernier_signal=?, ts_maj=? WHERE user_id=? AND date=?")
+    .run(n.heure, ts, req.user.id, n.date);
+  synchroniserTurso();
+  res.json({ ok: true, heure: hhmm(n.heure) });
+});
+
 // Bouton bascule « Partir en pause » / « Reprendre le travail »
 app.post("/api/bascule-pause", auth, (req, res) => {
   const n = maintenantLocal(), ts = Date.now();
