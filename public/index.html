@@ -30,7 +30,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--o);border-color:
 <script>
 const $=s=>document.querySelector(s),esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const MOIS=["Janvier","Février","Mars","Avril","Mai","Juin","Juillet","Août","Septembre","Octobre","Novembre","Décembre"];
-let token=localStorage.getItem("ach_token"),me=null,tab="",S={annee:0,mois:0,uid:null,empl:[]};
+let token=localStorage.getItem("ach_token"),me=null,tab="",S={annee:0,mois:0,uid:null,empl:[]},bordTimer=null;
 async function api(p,o={}){const r=await fetch("/api"+p,{...o,headers:{"Content-Type":"application/json",...(token?{Authorization:"Bearer "+token}:{})},body:o.body&&typeof o.body!=="string"?JSON.stringify(o.body):o.body});
  if(r.status===401&&token&&p!=="/login"){logout();throw new Error("Session expirée");}
  const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.erreur||"Erreur");return j}
@@ -110,7 +110,7 @@ function lancerSuiviActivite() {
   }, 45000);
 }
 
-async function connecter(){try{const r=await api("/login",{method:"POST",body:{identifiant:$("#u").value,mdp:$("#p").value}});token=r.token;localStorage.setItem("ach_token",token);if(window.ach?.setToken)await window.ach.setToken(token);lancerSuiviActivite();lancerRappelsPause();await demarrer()}catch(e){$("#e").textContent=e.message}}
+async function connecter(){const b=$(".login .btn");if(b){b.disabled=true;b.textContent="Connexion..."}try{const r=await api("/login",{method:"POST",body:{identifiant:$("#u").value,mdp:$("#p").value}});token=r.token;localStorage.setItem("ach_token",token);if(window.ach?.setToken)await window.ach.setToken(token);lancerSuiviActivite();lancerRappelsPause();await demarrer()}catch(e){$("#e").textContent=e.message;if(b){b.disabled=false;b.textContent="Se connecter"}}}
 async function demarrer(){try{me=await api("/me");if(window.ach?.setToken&&token)await window.ach.setToken(token);lancerSuiviActivite();lancerRappelsPause()}catch{return vueLogin()}
  const d=me.date;S.annee=+d.slice(0,4);S.mois=+d.slice(5,7);S.uid=me.id;
  if(me.doit_changer_mdp)return vueMdp();
@@ -121,9 +121,10 @@ function vueMdp(){$("#app").innerHTML=hdr()+`<div class="login" style="margin-to
 <label>Mot de passe actuel</label><input id="a" type="password"><label style="margin-top:8px;display:block">Nouveau mot de passe</label><input id="n" type="password"><div class="err" id="e"></div>
 <button class="btn" onclick="chgMdp()">Enregistrer</button></div></div>`}
 async function chgMdp(){try{await api("/mon-mot-de-passe",{method:"POST",body:{ancien:$("#a").value,nouveau:$("#n").value}});me.doit_changer_mdp=false;tab=me.role==="admin"?"bord":"ts";shell()}catch(e){$("#e").textContent=e.message}}
-function shell(){const t=me.role==="admin"?[["bord","Tableau de bord"],["ts","Timesheets"],["pt","Pointages"],["emp","Employés"],["par","Paramètres"]]:[["ts","Mon timesheet"]];
+function shell(){if(bordTimer){clearInterval(bordTimer);bordTimer=null}const t=me.role==="admin"?[["bord","Tableau de bord"],["ts","Timesheets"],["pt","Pointages"],["emp","Employés"],["par","Paramètres"]]:[["ts","Mon timesheet"]];
  $("#app").innerHTML=hdr()+`<nav>${t.map(([k,l])=>`<button class="${k===tab?"on":""}" onclick="tab='${k}';shell()">${l}</button>`).join("")}</nav><main id="m"></main>`;
- ({bord:vBord,ts:vTs,pt:vPt,emp:vEmp,par:vPar})[tab]()}
+ ({bord:vBord,ts:vTs,pt:vPt,emp:vEmp,par:vPar})[tab]();
+ if(tab==="bord")bordTimer=setInterval(()=>{if(tab==="bord"&&token&&!$("#modal-box").innerHTML)vBord()},30000)}
 const badge=s=>`<span class="badge ${s==="Validé"?"val":"nval"}">${esc(s)}</span>`;
 const mm=()=>`${S.annee}-${String(S.mois).padStart(2,"0")}`;
 
@@ -131,7 +132,7 @@ const mm=()=>`${S.annee}-${String(S.mois).padStart(2,"0")}`;
 async function vBord(){const dt=S.jour||me.date;const r=await api("/tableau-de-bord?date="+dt);
  if(!S.empl.length)S.empl=(await api("/utilisateurs")).filter(u=>u.role==="employe"&&u.actif);
  const cl=s=>s==="En pause"?"wait":s==="En retard"?"late":s==="À l'heure"?"ok":"wait";
- $("#m").innerHTML=`<div class="card row" style="justify-content:space-between"><div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><b style="color:var(--v)">Date consultée</b><input type="date" style="width:170px" value="${r.date}" onchange="S.jour=this.value;vBord()"><span class="muted">Arrivée attendue : <b>${r.heure_attendue}</b> · mois : ${MOIS[+r.mois.slice(5)-1]} ${r.mois.slice(0,4)}</span></div><button class="btn o" onclick="modalRegularisation(null,'${r.date}')">⏱️ Régulariser un pointage</button></div>
+ $("#m").innerHTML=`<div class="card row" style="justify-content:space-between"><div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><b style="color:var(--v)">Date consultée</b><input type="date" style="width:170px" value="${r.date}" onchange="S.jour=this.value;vBord()"><button class="btn l" style="padding:5px 10px;font-size:12px" onclick="S.jour=me.date;vBord()">Aujourd'hui</button><span class="muted">Arrivée attendue : <b>${r.heure_attendue}</b> · mois : ${MOIS[+r.mois.slice(5)-1]} ${r.mois.slice(0,4)}</span></div><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="muted" style="font-size:11px">● Live 30s</span><button class="btn l" style="padding:6px 12px" onclick="vBord()">🔄 Actualiser</button><button class="btn o" onclick="modalRegularisation(null,'${r.date}')">⏱️ Régulariser un pointage</button></div></div>
  <div class="card" style="overflow-x:auto"><table><tr>
    <th style="text-align:left">Employé</th><th>Poste PC</th><th>Arrivée</th><th>Pause (jour)</th><th>Départ</th><th>Retard jour</th><th>Cumul retard mois</th><th>État PC</th><th>Présence jour</th><th>Présence mois</th><th>Timesheet mois</th><th>Validation</th>
  </tr>
@@ -185,7 +186,7 @@ async function vTs(){
 </div>`:"")
  +((me.role==="employe"&&me.rattrapage_actif)?`<div class="card" style="background:#fff3e0;border:1px solid #ffe0b2;color:#b26a00;font-size:13px;font-weight:600;display:flex;align-items:center;gap:10px"><span>📢 <b>Mode rattrapage ouvert par la direction :</b> Vous avez l'autorisation exceptionnelle de compléter et modifier vos saisies des jours passés.</span></div>`:"")
  +`<div class="card"><div class="row">${adm?`<b style="color:var(--v)">Employé</b><select style="width:200px" onchange="S.uid=+this.value;vTs()">${S.empl.map(u=>`<option value="${u.id}" ${u.id===S.uid?"selected":""}>${esc(u.nom)}</option>`).join("")}</select>`:""}
- <b style="color:var(--v)">Année</b><input type="number" style="width:90px" value="${S.annee}" onchange="S.annee=+this.value;vTs()">
+ <b style="color:var(--v)">Année</b><button class="btn l" style="padding:4px 9px" onclick="S.annee--;vTs()">◀</button><input type="number" style="width:82px;text-align:center" value="${S.annee}" onchange="S.annee=+this.value;vTs()"><button class="btn l" style="padding:4px 9px" onclick="S.annee++;vTs()">▶</button>
  <span style="flex:1"></span>${badge(r.validation.statut)}
  ${adm?`<button class="btn ${ok?"l":""}" onclick="valider('${ok?"Non validé":"Validé"}')">${ok?"Annuler la validation":"Valider ce mois"}</button>`:""}
  <button class="btn l" onclick="telecharger('/export/pdf?user_id=${S.uid}&mois=${mm()}','Timesheet_${mm()}.pdf')">PDF du mois</button>
@@ -307,7 +308,7 @@ async function validerRegularisation(){
 
 // ----- Pointages
 async function vPt(){const r=await api("/connexions?mois="+mm());
- $("#m").innerHTML=`<div class="card"><div class="row"><b style="color:var(--v)">Année</b><input type="number" style="width:90px" value="${S.annee}" onchange="S.annee=+this.value;vPt()"></div>
+ $("#m").innerHTML=`<div class="card"><div class="row"><b style="color:var(--v)">Année</b><button class="btn l" style="padding:4px 9px" onclick="S.annee--;vPt()">◀</button><input type="number" style="width:82px;text-align:center" value="${S.annee}" onchange="S.annee=+this.value;vPt()"><button class="btn l" style="padding:4px 9px" onclick="S.annee++;vPt()">▶</button></div>
  <div class="mois">${MOIS.map((n,i)=>`<button class="${i+1===S.mois?"on":""}" onclick="S.mois=${i+1};vPt()">${n}</button>`).join("")}</div>
  <table><tr><th>Date</th><th>Heure (serveur)</th><th>Employé</th><th>Type</th><th>Ordinateur</th><th>Heure du PC</th></tr>
  ${r.map(c=>`<tr><td class="c">${c.date.split("-").reverse().join("/")}</td><td class="c"><b>${c.heure}</b></td><td>${esc(c.nom)}</td><td class="c">${c.type==="auto"?"Automatique":"Bouton « Je commence »"}</td><td>${esc(c.pc)}</td><td class="c muted">${esc(c.heure_pc)}</td></tr>`).join("")||`<tr><td colspan="6" class="muted">Aucun pointage ce mois-ci.</td></tr>`}</table></div>`}
@@ -322,7 +323,7 @@ async function vEmp(){const u=await api("/utilisateurs");
 
 async function toggleRattrapage(id,a){try{await api("/utilisateurs/"+id+"/rattrapage",{method:"PUT",body:{rattrapage_actif:a}});vEmp()}catch(e){alert(e.message)}}
 async function creer(){try{await api("/utilisateurs",{method:"POST",body:{nom:$("#cn").value,identifiant:$("#ci").value,poste:$("#cp").value,mdp:$("#cm").value}});S.empl=[];vEmp()}catch(e){$("#e").textContent=e.message}}
-function modalMdp(id,nom){$("#modal-box").innerHTML=`<div style="position:fixed;inset:0;background:rgba(0,0,0,0.5);display:flex;align-items:center;justify-content:center;z-index:9999"><div style="background:#fff;padding:24px;border-radius:12px;width:340px;box-shadow:0 10px 30px rgba(0,0,0,0.25)"><h3 style="margin-top:0;color:var(--v)">Nouveau mot de passe</h3><p class="muted" style="font-size:13px">Pour : <b>${esc(nom)}</b></p><label style="font-size:13px;font-weight:bold">Mot de passe provisoire (min. 8 car.) :</label><input id="modal-inp-mdp" type="text" style="width:100%;box-sizing:border-box;margin:8px 0 12px;padding:8px;border:1px solid #ccc;border-radius:6px" placeholder="ex. Ach2026!"><div id="modal-err" class="err" style="margin-bottom:8px"></div><div style="display:flex;justify-content:flex-end;gap:8px"><button style="background:#eee;border:none;padding:8px 14px;border-radius:6px;cursor:pointer" onclick="$('#modal-box').innerHTML=''">Annuler</button><button class="btn" style="padding:8px 14px" onclick="validerModalMdp(${id})">Enregistrer</button></div></div></div>`}
+function modalMdp(id,nom){$("#modal-box").innerHTML=`<div style="position:fixed;inset:0;background:rgba(0,0,0,0.5);display:flex;align-items:center;justify-content:center;z-index:9999"><div style="background:#fff;padding:24px;border-radius:12px;width:340px;box-shadow:0 10px 30px rgba(0,0,0,0.25)"><h3 style="margin-top:0;color:var(--v)">Nouveau mot de passe</h3><p class="muted" style="font-size:13px">Pour : <b>${esc(nom)}</b></p><label style="font-size:13px;font-weight:bold">Mot de passe provisoire (min. 8 car.) :</label><input id="modal-inp-mdp" type="text" style="width:100%;box-sizing:border-box;margin:8px 0 12px;padding:8px;border:1px solid #ccc;border-radius:6px" placeholder="ex. Ach${new Date().getFullYear()}!"><div id="modal-err" class="err" style="margin-bottom:8px"></div><div style="display:flex;justify-content:flex-end;gap:8px"><button style="background:#eee;border:none;padding:8px 14px;border-radius:6px;cursor:pointer" onclick="$('#modal-box').innerHTML=''">Annuler</button><button class="btn" style="padding:8px 14px" onclick="validerModalMdp(${id})">Enregistrer</button></div></div></div>`}
 async function validerModalMdp(id){const m=$("#modal-inp-mdp").value.trim();if(m.length<8){$("#modal-err").textContent="Le mot de passe doit comporter au moins 8 caractères.";return}try{await api("/utilisateurs/"+id,{method:"PUT",body:{mdp:m}});$("#modal-box").innerHTML="";alert("Mot de passe mis à jour avec succès !")}catch(e){$("#modal-err").textContent=e.message}}
 async function bascule(id,a){await api("/utilisateurs/"+id,{method:"PUT",body:{actif:a}});S.empl=[];vEmp()}
 function modalSuppr(id,nom){$("#modal-box").innerHTML=`<div style="position:fixed;inset:0;background:rgba(0,0,0,0.5);display:flex;align-items:center;justify-content:center;z-index:9999"><div style="background:#fff;padding:24px;border-radius:12px;width:340px;box-shadow:0 10px 30px rgba(0,0,0,0.25)"><h3 style="margin-top:0;color:#b00020">Supprimer l'employé</h3><p style="font-size:14px">Voulez-vous vraiment supprimer définitivement <b>${esc(nom)}</b> ?</p><div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px"><button style="background:#eee;border:none;padding:8px 14px;border-radius:6px;cursor:pointer" onclick="$('#modal-box').innerHTML=''">Annuler</button><button style="background:#b00020;color:#fff;border:none;padding:8px 14px;border-radius:6px;cursor:pointer;font-weight:bold" onclick="confirmerSuppr(${id})">Supprimer</button></div></div></div>`}

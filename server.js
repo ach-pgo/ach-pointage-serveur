@@ -862,6 +862,8 @@ async function demarrer() {
   // 2. Ouverture de SQLite
   db = new Database(dbPath);
   db.pragma("journal_mode = WAL");
+  db.pragma("synchronous = NORMAL");
+  db.pragma("cache_size = -16000");
 
   // 3. Création des tables si nécessaire
   db.exec(`
